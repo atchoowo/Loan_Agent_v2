@@ -1,5 +1,13 @@
 # 여신 상담 AI Agent 서비스
 
+> **English summary**
+>
+> A multi-agent loan consultation service built with LangGraph. Consultation tools (loan repayment calculator, product document RAG, customer lookup, eligibility and limit check) run as a separate **MCP server** (FastMCP, stdio). A **Supervisor** routes each question to three agents (`rag_agent`, `calc_agent`, `recommend_agent`) that load those tools through `langchain-mcp-adapters`, and chains them for multi-step questions such as "check this customer's max limit, then calculate the monthly payment." Customer conditions are kept per `user_id` as **long-term memory** (LangGraph Store), and conversation context per `thread_id`.
+>
+> The graph is served over HTTP with **FastAPI** (`/chat`, `/customers/{id}/eligibility`, plus a token-streaming `/chat/stream` endpoint using Server-Sent Events). A **human-in-the-loop** option pauses the graph with `interrupt()` when a recommended limit is 100M KRW or more and resumes after a counselor approves or rejects. The same MCP server also works in **Claude Desktop** without code changes. Eligibility and repayment logic are pure Python functions covered by pytest, so the LLM only decides which tool to call.
+>
+> Stack: Python 3.11, LangGraph 0.3, langgraph-supervisor, MCP 1.4 / langchain-mcp-adapters 0.0.6, FastAPI, ChromaDB. Product documents and customer data are fictional, for a course project (KB ACE Academy, Practical AI Agent).
+
 KB ACE Academy 실전 AI Agent 최종과제입니다.
 
 중간과제에서 만든 여신 상담 Agent(상품 문서 검색, 상환액 계산)에 맞춤 상품 추천을 더하고, 상담 Tool은 MCP 서버로 분리하고, 통합 Agent는 FastAPI로 열어 다른 시스템이 HTTP로 호출할 수 있게 만들었습니다.
