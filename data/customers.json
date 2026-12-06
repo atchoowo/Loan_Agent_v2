@@ -1,0 +1,44 @@
+[
+  {
+    "customer_id": "C001", "name": "김민준", "age": 35,
+    "employment_months": 36, "annual_income": 50000000,
+    "is_homeless": true, "is_householder": true,
+    "jeonse": {"has_contract": true, "region": "수도권", "deposit": 300000000},
+    "apartment": null
+  },
+  {
+    "customer_id": "C002", "name": "이서연", "age": 29,
+    "employment_months": 8, "annual_income": 42000000,
+    "is_homeless": true, "is_householder": true,
+    "jeonse": {"has_contract": true, "region": "그 외", "deposit": 150000000},
+    "apartment": null
+  },
+  {
+    "customer_id": "C003", "name": "박지훈", "age": 41,
+    "employment_months": 144, "annual_income": 120000000,
+    "is_homeless": false, "is_householder": true,
+    "jeonse": null,
+    "apartment": {"purpose": "구입", "price": 900000000, "senior_debt": 0, "first_home": false}
+  },
+  {
+    "customer_id": "C004", "name": "최유나", "age": 33,
+    "employment_months": 24, "annual_income": 28000000,
+    "is_homeless": true, "is_householder": true,
+    "jeonse": null,
+    "apartment": {"purpose": "구입", "price": 400000000, "senior_debt": 0, "first_home": true}
+  },
+  {
+    "customer_id": "C005", "name": "한도윤", "age": 52,
+    "employment_months": 240, "annual_income": 65000000,
+    "is_homeless": false, "is_householder": true,
+    "jeonse": null,
+    "apartment": {"purpose": "보유", "price": 700000000, "senior_debt": 200000000, "first_home": false}
+  },
+  {
+    "customer_id": "C006", "name": "오지은", "age": 31,
+    "employment_months": 48, "annual_income": 70000000,
+    "is_homeless": true, "is_householder": true,
+    "jeonse": {"has_contract": true, "region": "수도권", "deposit": 750000000},
+    "apartment": null
+  }
+]

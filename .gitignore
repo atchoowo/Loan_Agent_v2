@@ -1,0 +1,16 @@
+# 비밀 정보 (절대 커밋 금지)
+.env
+
+# 가상환경 / 캐시 / 생성물
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+chroma_db/
+*.sqlite
+*.db
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store

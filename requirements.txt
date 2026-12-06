@@ -1,0 +1,39 @@
+# 여신 상담 AI Agent 서비스 - 최종과제
+# 기준: Python 3.10+ / LangChain 0.3 · LangGraph 0.3 · langchain-mcp-adapters 0.0.x 계열
+# (버전은 강의 실습 requirements.txt와 동일하게 고정)
+
+# LangChain / LangGraph
+langchain==0.3.21
+langchain-core==0.3.56
+langchain-openai==0.3.11
+langchain-chroma==0.2.3
+langchain-text-splitters==0.3.7
+langgraph==0.3.20
+langgraph-checkpoint==2.0.25
+langgraph-prebuilt==0.1.7
+langgraph-supervisor==0.0.22
+
+# MCP (FastMCP 서버 + LangChain 연결)
+mcp==1.4.1
+langchain-mcp-adapters==0.0.6
+
+# API 서버
+fastapi==0.115.12
+uvicorn==0.34.0
+starlette==0.46.1
+httpx==0.28.1          # FastAPI TestClient
+requests==2.32.3       # main.ipynb에서 API 호출
+
+# LLM / 벡터DB / 공통
+openai==1.69.0
+chromadb==0.6.3
+pydantic==2.10.6
+tiktoken==0.9.0
+python-dotenv==1.1.0
+typing_extensions==4.13.0
+
+# 노트북 / 테스트
+ipykernel==6.29.5
+ipython==8.26.0
+nbformat==5.10.4
+pytest
