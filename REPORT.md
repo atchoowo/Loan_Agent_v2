@@ -21,7 +21,7 @@
 
 | 항목 | 버전 |
 |---|---|
-| Python | 3.10.2 (macOS) |
+| Python | 3.11.18 (macOS) |
 | langchain / langchain-core | 0.3.21 / 0.3.56 |
 | langchain-openai | 0.3.11 |
 | langgraph / langgraph-supervisor | 0.3.20 / 0.0.22 |
@@ -31,15 +31,15 @@
 | chromadb / langchain-chroma | 0.6.3 / 0.2.3 |
 | LLM / 임베딩 | gpt-6-luna (reasoning_effort="none") / text-embedding-3-small |
 
-강의 실습 저장소의 requirements.txt와 같은 버전(LangChain 0.3, LangGraph 0.3, langchain-mcp-adapters 0.0.x 계열)을 사용했고, 이번 과제에 필요한 패키지만 남겨 버전을 고정했다. 명세서는 Python 3.11 기준이지만 개발 PC에 3.10.2가 설치되어 있어 3.10으로 진행했다. 3.10에서 생기는 차이(메모리 Tool의 Store 접근)는 9장에 정리했다.
+강의 실습 저장소의 requirements.txt와 같은 버전(LangChain 0.3, LangGraph 0.3, langchain-mcp-adapters 0.0.x 계열)을 사용했고, 이번 과제에 필요한 패키지만 남겨 버전을 고정했다. 개발은 PC에 설치되어 있던 Python 3.10.2로 시작했는데, 제출 전에 명세서 기준인 3.11과 맞지 않는다는 걸 확인했다. 그래서 3.11.18로 가상환경을 새로 만들어 pytest, MCP 확인 스크립트, 노트북 전체를 다시 실행했고 결과가 같은 것을 확인했다. 제출한 노트북은 3.11에서 실행한 결과다. 3.10에서 개발하면서 겪은 문제는 9장에 정리했다.
 
 ### 설치
 
 프로젝트 최상위 폴더에서 실행한다.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate          # fish 셸: source .venv/bin/activate.fish / Windows: .venv\Scripts\activate
+python3.11 -m venv .venv
+source .venv/bin/activate          # fish 셸은 activate.fish, Windows는 .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env               # .env에 OPENAI_API_KEY 입력
 ```
@@ -50,7 +50,7 @@ MCP 서버는 따로 켜지 않는다. 노트북이나 API 서버가 시작될 �
 
 1. 테스트 (LLM 없음, 선택)
    ```bash
-   python -m pytest -q tests        # 18 passed
+   python -m pytest -q tests        # 19 passed
    ```
    폴더 경로에 대괄호가 있으면 pytest가 경로를 잘못 읽으므로 tests 폴더를 꼭 지정한다.
 2. API 서버 실행 (터미널 하나를 계속 켜 둔다)
@@ -74,7 +74,8 @@ MCP 서버는 따로 켜지 않는다. 노트북이나 API 서버가 시작될 �
    store        = InMemoryStore (user_id별 고객 조건 기억)
    rag_agent / calc_agent / recommend_agent
         | MCP (stdio)
-[MCP 서버  mcp_server/loan_server.py]  calc_loan · search_product_docs · get_customer_profile · check_eligibility
+[MCP 서버  mcp_server/loan_server.py]
+   calc_loan · search_product_docs · get_customer_profile · check_eligibility
         |
 [src/finance.py · src/rules.py · src/rag.py]  ->  data/docs/*.md (ChromaDB) · data/customers.json
 ```
@@ -153,7 +154,7 @@ main.ipynb에서 5장 시나리오를 모두 실행했고, 필수 항목은 전�
 
 - pytest + FastAPI TestClient 자동 테스트 (2-3 서비스 품질): tests 폴더에 19개 테스트를 만들었다. 고객 6명의 한도, 불가 사유 문구, 없는 고객 조회, 시나리오에 나오는 월 상환액 5개, 잘못된 입력(0원, 0개월, 음수 금리) 처리를 LLM 없이 확인한다. API는 TestClient로 /health, C001 판정, C999 404, message 누락 422를 확인한다. TestClient를 with 없이 쓰면 lifespan이 실행되지 않아 MCP 연결 없이도 테스트할 수 있다. 스트리밍 endpoint를 추가한 뒤에는 /chat/stream에 message가 없을 때 422가 나오는지도 확인하도록 테스트를 하나 더 넣었다.
 
-- Streaming endpoint POST /chat/stream (2-3 서비스 품질): /chat은 답변이 다 만들어진 뒤에 한 번에 돌려주기 때문에, recommend_agent와 calc_agent를 차례로 거치는 질문은 몇 초 동안 아무 반응이 없다. 그래서 같은 그래프를 실행하면서 진행 상황과 답변을 Server-Sent Events로 바로바로 보내는 endpoint를 따로 만들었다. graph.astream에 updates와 messages 두 가지 모드를 같이 걸고, updates에서는 Supervisor가 transfer_to_로 일을 넘기는 순간을 찾아 agent 이벤트를, messages에서는 Supervisor가 만드는 최종 답변 토큰만 골라 token 이벤트로 보낸다. 노트북에서 C003 신용대출 질문(5.4의 5번)을 보냈을 때 recommend_agent, calc_agent 순서로 진행 표시가 먼저 오고, 답변은 84개 조각으로 나뉘어 도착했다. 금액은 /chat 결과와 같았다.
+- Streaming endpoint POST /chat/stream (2-3 서비스 품질): /chat은 답변이 다 만들어진 뒤에 한 번에 돌려주기 때문에, recommend_agent와 calc_agent를 차례로 거치는 질문은 몇 초 동안 아무 반응이 없다. 그래서 같은 그래프를 실행하면서 진행 상황과 답변을 Server-Sent Events로 바로바로 보내는 endpoint를 따로 만들었다. graph.astream에 updates와 messages 두 가지 모드를 같이 걸고, updates에서는 Supervisor가 transfer_to_로 일을 넘기는 순간을 찾아 agent 이벤트를, messages에서는 Supervisor가 만드는 최종 답변 토큰만 골라 token 이벤트로 보낸다. 노트북에서 C003 신용대출 질문(5.4의 5번)을 보냈을 때 recommend_agent, calc_agent 순서로 진행 표시가 먼저 오고, 답변은 77개 조각으로 나뉘어 도착했다. 금액은 /chat 결과와 같았다.
 
 - Human-in-the-loop, 한도 1억원 이상이면 상담원 승인 (2-3 서비스 품질): src/agents.py의 with_approval이 MCP의 check_eligibility Tool을 감싼다. 판정은 그대로 MCP 서버가 하고, 결과에 1억원 이상 한도가 있으면 interrupt로 그래프를 멈춘다. 상담원이 Command(resume=...)로 승인하면 한도를 그대로 안내하고, 거절하면 1억원 이상 상품의 한도는 말하지 않고 영업점 상담원이 따로 안내한다고 답한다. 멈춘 상태는 checkpointer에 저장되기 때문에 같은 thread_id로 이어서 실행할 수 있다. 시나리오 고객 대부분이 1억원 이상 한도를 갖고 있어서 이 기능을 항상 켜 두면 필수 시나리오가 전부 승인 대기에서 멈춘다. 그래서 build_graph(tools, hitl=True)로 만든 그래프에서만 동작하게 하고 기본값은 꺼 두었다. 노트북에서 C006(1억 미만, 바로 안내), C003(멈춤 후 승인, 신용대출 1억원과 아파트 담보대출 6억 3천만원 안내), C004(멈춤 후 거절, 아파트 담보대출 한도 안내 보류) 세 경우를 확인했다. 이번 과제에서는 상담원의 승인을 노트북 셀에서 코드로 넘겼는데, 실제 서비스라면 /chat이 승인 대기 상태를 돌려주고 상담원 화면에서 승인 API를 호출하는 식으로 연결하면 될 것 같다.
 
@@ -163,14 +164,14 @@ main.ipynb에서 5장 시나리오를 모두 실행했고, 필수 항목은 전�
 
 ## 8. AI와 협업한 방식
 
-이번 과제도 Claude를 활용해서 진행했다. 코드는 대부분 Claude가 작성했다. 나는 진행 방식과 순서를 정하고, 새로 나온 개념은 코드를 받기 전에 설명을 먼저 듣고, 내 PC에서 직접 실행해 결과를 확인하고, 문제가 보이면 원인 분석과 수정을 요청하는 역할을 했다.
+이번 과제도 Claude를 활용해서 진행했다. 코드는 대부분 Claude가 작성했다. 나는 진행 방식과 순서를 정하고, 내 PC에서 직접 실행해 결과를 확인하고, 문제가 보이면 원인 분석과 수정을 요청하는 역할을 했다.
 
 이번에는 git을 써서 진행하고 싶어서, 시작할 때 폴더 구조와 .gitignore를 먼저 만들고 GitHub 비공개 저장소에 연결했다. 그다음 단계(미션)를 나눠서 한 단계가 끝나고 동작을 확인할 때마다 커밋했다. 확인 전인 파일은 커밋에서 빼고, 확인한 다음에 따로 커밋했다.
 
 ```
 고급 기능 추가 (Streaming, Human-in-the-loop, Claude Desktop MCP 연결)
-README 추가
-레포트 및 프롬프트 정리 추가
+README 기록 작성
+시나리오 실행 결과 노트북 및 그래프 구조 이미지 추가   (실제로는 레포트와 프롬프트 정리 커밋인데 메시지를 잘못 재사용함)
 시나리오 실행 결과 노트북 및 그래프 구조 이미지 추가
 FastAPI 상담 서비스 구현 (endpoint 3개) 및 API 명세 추가
 Agent 3종, Long-term Memory, Supervisor 통합 그래프 구현
@@ -180,23 +181,38 @@ pytest 추가
 프로젝트 구조 및 환경 설정
 ```
 
-MCP와 FastAPI는 이번에 처음 제대로 써 보는 것이라 개념 설명을 먼저 들었다. "MCP 서버를 프로젝트 안에 따로 만드는 거야?", "안에 있는 Tool과 밖에 있는 Tool의 차이가 뭐야?", "FastAPI는 인터페이스를 연계해 주는 거네?"처럼 이해한 내용을 되물어 확인하면서 진행했다. 코드도 loan_server.py, build_agents 함수, api/main.py를 하나씩 설명 들으면서 읽었다.
+받은 코드는 그대로 넘기지 않고 loan_server.py, build_agents 함수, api/main.py를 파일 단위로 읽으면서 Tool이 어디서 정의되고 어떤 Agent에 배분되는지, API 서버가 언제 MCP 서버를 띄우는지 확인했다.
 
 검증은 단계마다 확인용 스크립트(scripts/check_mcp.py, check_graph.py, check_api.py)로 먼저 했다. 스크립트 결과를 터미널에서 스크롤로 보기 어려워서 check_graph.py는 결과를 로그 파일로도 저장하도록 바꿨고, 그 로그를 시나리오 정답과 하나씩 대조했다.
 
 실행 결과를 보고 찾은 문제와 수정 내용은 아래와 같다.
 
-| 실행에서 발견한 문제 | 수정 내용 |
-|---|---|
-| 새 대화(t2)에서 저장된 고객 조건을 못 불러오고, Supervisor가 recommend_agent를 계속 다시 호출함. 로그 마지막의 Store 출력이 비어 있었음 | 메모리 Tool이 get_store() 대신 InjectedStore로 Store를 주입받도록 변경 (9장) |
-| 고객번호로 조회했는데 save_customer_profile을 빈 값으로 호출 | recommend_agent 프롬프트에 "고객번호로 조회한 경우 저장하지 않는다" 추가 |
-| 저장된 조건 중 일부만 check_eligibility에 넘김 | "불러온 값을 빠짐없이 넘긴다" 규칙 추가 |
-| 고급 기능용 만기일시상환 Tool을 서버에 넣었더니 Tool 목록이 5개가 됨 | 시나리오 5.1 기준(4개)에 맞추기 위해 제외 |
-| /chat 응답의 agents에 같은 Agent가 두 번 들어감 | Supervisor로 돌아가는 handoff 메시지를 제외하고 연속된 같은 이름은 한 번만 세도록 수정 |
-| 노트북 5.5에서 첫 질문인데 "앞서와 같이"로 답함 | 확인 스크립트로 같은 thread를 먼저 사용해서 기록이 남아 있던 것. API 서버를 새로 켜고 다시 실행 |
-| /chat/stream에서 답변 토큰은 오는데 "어느 Agent로 넘어갔는지" 진행 표시가 안 나옴 | handoff 메시지는 LLM 토큰이 아니어서 messages 모드에 안 잡힘. updates 모드를 같이 받아서 Supervisor의 transfer_to_ 메시지를 찾도록 수정 |
-| 진행 표시를 넣었더니 같은 handoff가 두 번 찍힘 | handoff마다 tool_call_id를 기억해 두고 한 번만 보내도록 수정 |
-| HITL 그래프에서 C003, C004가 멈추지 않고 "판정 도구에 오류가 발생했다"고 답함 | async Tool 안에서 interrupt()가 그래프 config를 못 찾아 에러가 났고, ToolNode가 그 에러를 도구 오류 메시지로 바꿔 Agent에게 넘긴 것 (9장) |
+- 새 대화(t2)에서 저장된 고객 조건을 못 불러오고, Supervisor가 recommend_agent를 계속 다시 호출함. 로그 마지막의 Store 출력이 비어 있었음  
+  → 메모리 Tool이 get_store() 대신 InjectedStore로 Store를 주입받도록 변경 (9장)
+
+- 고객번호로 조회했는데 save_customer_profile을 빈 값으로 호출  
+  → recommend_agent 프롬프트에 "고객번호로 조회한 경우 저장하지 않는다" 추가
+
+- 저장된 조건 중 일부만 check_eligibility에 넘김  
+  → "불러온 값을 빠짐없이 넘긴다" 규칙 추가
+
+- 고급 기능용 만기일시상환 Tool을 서버에 넣었더니 Tool 목록이 5개가 됨  
+  → 시나리오 5.1 기준(4개)에 맞추기 위해 제외
+
+- /chat 응답의 agents에 같은 Agent가 두 번 들어감  
+  → Supervisor로 돌아가는 handoff 메시지를 제외하고 연속된 같은 이름은 한 번만 세도록 수정
+
+- 노트북 5.5에서 첫 질문인데 "앞서와 같이"로 답함  
+  → 확인 스크립트로 같은 thread를 먼저 사용해서 기록이 남아 있던 것. API 서버를 새로 켜고 다시 실행
+
+- /chat/stream에서 답변 토큰은 오는데 "어느 Agent로 넘어갔는지" 진행 표시가 안 나옴  
+  → handoff 메시지는 LLM 토큰이 아니어서 messages 모드에 안 잡힘. updates 모드를 같이 받아서 Supervisor의 transfer_to_ 메시지를 찾도록 수정
+
+- 진행 표시를 넣었더니 같은 handoff가 두 번 찍힘  
+  → handoff마다 tool_call_id를 기억해 두고 한 번만 보내도록 수정
+
+- HITL 그래프에서 C003, C004가 멈추지 않고 "판정 도구에 오류가 발생했다"고 답함  
+  → async Tool 안에서 interrupt()가 그래프 config를 못 찾아 에러가 났고, ToolNode가 그 에러를 도구 오류 메시지로 바꿔 Agent에게 넘긴 것. Tool이 config를 주입받아 직접 컨텍스트에 넣도록 수정 (9장)
 
 주요 프롬프트와 Agent별 시스템 프롬프트는 docs/prompts.md에 정리했다.
 
@@ -209,6 +225,8 @@ MCP와 FastAPI는 이번에 처음 제대로 써 보는 것이라 개념 설명�
 MCP 서버를 만들면서 별도 프로세스로 실행된다는 점 때문에 신경 쓸 것이 있었다. 서버가 src 폴더를 찾을 수 있도록 서버 파일에서 프로젝트 경로를 직접 추가했고, API 키도 서버가 .env에서 직접 읽게 했다. stdio 방식은 표준 출력으로 MCP 메시지를 주고받기 때문에 서버 코드에서 print를 쓰면 연결이 깨진다는 점도 주의했다. 없는 고객번호를 조회하면 예외를 내지 않고 error가 담긴 결과를 돌려주도록 해서, 서버가 멈추지 않고 Agent가 그 내용을 고객에게 안내할 수 있게 했다.
 
 고급 기능의 Human-in-the-loop에서 같은 문제를 한 번 더 만났다. 승인 대기로 멈춰야 할 C003, C004가 멈추지 않고 "판정 도구에 오류가 발생했다"는 답변이 나왔다. 노트북에는 에러가 하나도 없어서 처음에는 프롬프트 문제인 줄 알았다. 그런데 interrupt()도 내부에서 get_store()처럼 현재 그래프의 config를 꺼내 쓰기 때문에, Python 3.10의 비동기 Tool 안에서는 config를 찾지 못해 예외가 났던 것이다. 이 예외를 ToolNode가 잡아서 도구 오류 메시지로 바꿔 Agent에게 넘겼고, Agent는 그걸 그대로 고객에게 안내했다. Tool이 config를 인자로 주입받아 직접 컨텍스트에 넣어 주도록 고치니 C003은 승인 후 안내, C004는 거절 후 한도 보류까지 의도대로 동작했다. 메모리 때 겪은 원인을 기억하고 있어서 이번에는 빨리 찾을 수 있었다.
+
+두 문제 모두 Python 3.10이라서 생긴 문제였다. 명세서가 3.11을 기준으로 한 데는 이런 이유도 있었을 것 같다. 제출 전에 3.11로 가상환경을 다시 만들어 전체를 돌려 봤고, 두 수정 방식(InjectedStore, config 직접 주입)은 3.11에서도 그대로 동작했다. 처음 환경을 만들 때 명세서의 버전 조건을 먼저 확인했으면 시간을 아낄 수 있었을 것이다.
 
 노트북에서는 마지막에 MCP 연결을 닫는 셀에서 에러가 났다. Jupyter에서 연결을 연 작업과 닫는 작업이 달라서 생기는 문제였다. MCP 서버는 커널의 자식 프로세스라 커널을 종료하면 함께 종료되므로, 닫는 셀을 지우고 안내 문구로 바꿨다.
 

@@ -8,7 +8,7 @@ KB ACE Academy 실전 AI Agent 최종과제입니다.
 
 | 항목 | 버전 |
 |---|---|
-| Python | 3.10.2 (macOS에서 개발, 3.10 이상이면 동작) |
+| Python | 3.11.18 (macOS, 명세서 기준 3.11. 3.10.2에서도 같은 결과 확인) |
 | langchain / langchain-core | 0.3.21 / 0.3.56 |
 | langchain-openai | 0.3.11 |
 | langgraph / langgraph-supervisor | 0.3.20 / 0.0.22 |
@@ -26,7 +26,7 @@ KB ACE Academy 실전 AI Agent 최종과제입니다.
 
 ```bash
 # 1. 가상환경 생성
-python3 -m venv .venv
+python3.11 -m venv .venv          # Windows: py -3.11 -m venv .venv
 
 # 2. 가상환경 활성화 (셸에 맞는 것 하나)
 source .venv/bin/activate          # macOS / Linux (bash, zsh)
