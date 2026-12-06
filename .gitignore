@@ -14,3 +14,6 @@ chroma_db/
 .idea/
 .vscode/
 .DS_Store
+
+# 실행 로그
+logs/
