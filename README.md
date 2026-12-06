@@ -58,7 +58,7 @@ MCP 서버는 따로 켜지 않아도 됩니다. Agent나 API 서버가 시작�
 python -m pytest -q tests
 ```
 
-18 passed가 나오면 정상입니다. 폴더 경로에 대괄호([ ])가 들어 있으면 pytest가 경로를 잘못 해석하므로, 반드시 위처럼 tests 폴더를 지정해서 실행해야 합니다.
+19 passed가 나오면 정상입니다. 폴더 경로에 대괄호([ ])가 들어 있으면 pytest가 경로를 잘못 해석하므로, 반드시 위처럼 tests 폴더를 지정해서 실행해야 합니다.
 
 ### 2. MCP 서버 단독 확인 (선택)
 
@@ -100,8 +100,19 @@ python scripts/check_api.py      # FastAPI (시나리오 5.5), API 서버가 켜
 | GET | /health | 서버 상태 확인 |
 | POST | /chat | user_id, thread_id, message를 받아 통합 Agent의 답변을 반환 |
 | GET | /customers/{customer_id}/eligibility | 고객번호로 상품 3종의 자격과 예상 한도를 반환 (LLM 사용 안 함) |
+| POST | /chat/stream | /chat과 같은 요청. 진행 상황과 답변을 Server-Sent Events로 생성되는 즉시 전송 (고급 기능) |
 
 요청과 응답 형식, curl과 requests 호출 예시는 docs/api.md에 정리했습니다.
+
+## 고급 기능
+
+| 기능 | 사용 방법 |
+|---|---|
+| Streaming | `POST /chat/stream`. 이벤트 형식은 docs/api.md 참고 |
+| Human-in-the-loop | `build_graph(tools, hitl=True)`로 만든 그래프에서만 동작. 예상 한도 1억원 이상이면 interrupt로 멈추고, `Command(resume={"approved": True 또는 False, ...})`로 재개. 기본 그래프와 API는 꺼진 상태 |
+| Claude Desktop MCP 연결 | docs/claude_desktop_config.example.json의 경로를 내 PC 경로로 바꿔 Claude Desktop 설정 파일의 mcpServers에 추가하고 앱을 재시작 |
+
+실행 결과는 main.ipynb의 고급 기능 섹션에 있습니다.
 
 ## 폴더 구조
 
@@ -119,14 +130,15 @@ KB_박상욱_상담Agent_v2/
 │   ├── graph.png               통합 그래프 구조 이미지
 │   ├── api.md                  API 명세와 호출 예시
 │   ├── prompts.md              Agent별 프롬프트와 AI에게 요청한 주요 프롬프트
-│   └── images/                 Swagger 화면 캡처
+│   ├── claude_desktop_config.example.json   Claude Desktop MCP 등록 예시
+│   └── images/                 Swagger, Claude Desktop 화면 캡처
 ├── mcp_server/
 │   └── loan_server.py          FastMCP 서버 (Tool 4개)
 ├── src/
 │   ├── finance.py              상환 계산 순수 함수
 │   ├── rules.py                자격 · 한도 판정 순수 함수, 고객 조회
 │   ├── rag.py                  문서 로드 · 분할 · ChromaDB · retriever
-│   ├── agents.py               rag / calc / recommend Agent, 고객 조건 메모리 Tool
+│   ├── agents.py               rag / calc / recommend Agent, 고객 조건 메모리 Tool, 상담원 승인(HITL)
 │   └── supervisor.py           Supervisor 통합 그래프 조립, MCP 연결
 ├── api/
 │   └── main.py                 FastAPI 앱

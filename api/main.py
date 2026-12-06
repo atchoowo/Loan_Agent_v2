@@ -4,17 +4,21 @@
     uvicorn api.main:app --reload --port 8000
 문서: http://localhost:8000/docs
 
+[고급] POST /chat/stream : 답변을 토큰 단위로 전송 (Server-Sent Events)
+
 - 서버가 켜질 때(lifespan) MCP 서버를 연결하고 Supervisor 그래프를 한 번만 만든다.
 - /chat 은 그 그래프를 재사용한다. (MemorySaver·InMemoryStore도 서버가 켜져 있는 동안 유지)
 - /customers/{id}/eligibility 는 LLM 없이 판정 함수(src/rules.py)만 사용한다.
 """
+import json
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from langchain_core.messages import AIMessage, HumanMessage
+from fastapi.responses import StreamingResponse
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from pydantic import BaseModel, Field
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -114,3 +118,52 @@ async def customer_eligibility(customer_id: str):
         raise HTTPException(status_code=404, detail=f"고객을 찾을 수 없습니다: {customer_id}")
     return EligibilityResponse(customer_id=customer["customer_id"], name=customer["name"],
                                results=evaluate_eligibility(customer))
+
+
+# ---------------------------------------------------------------- [고급] Streaming
+@app.post("/chat/stream", summary="상담 질문 - 답변을 토큰 단위로 전송 (Server-Sent Events)",
+          response_description="text/event-stream. 한 줄에 하나씩 `data: {JSON}` 이벤트")
+async def chat_stream(req: ChatRequest, request: Request):
+    """/chat과 같은 그래프를 실행하되, 진행 상황과 답변을 생성되는 즉시 흘려보낸다.
+
+    이벤트 종류
+    - {"type": "agent", "name": "calc_agent"} : Supervisor가 해당 Agent에게 일을 넘김
+    - {"type": "token", "content": "..."}       : Supervisor 최종 답변의 토큰
+    - {"type": "done"}                          : 답변 완료
+    """
+    graph = request.app.state.graph
+    config = {"configurable": {"thread_id": req.thread_id, "user_id": req.user_id}, "recursion_limit": 40}
+
+    def sse(payload: dict) -> str:
+        return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    async def events():
+        announced = set()
+        try:
+            # updates: 노드가 끝날 때의 상태 변경 -> Supervisor의 handoff(transfer_to_*)를 찾는다
+            # messages: LLM 토큰 단위 출력 -> Supervisor의 최종 답변만 흘려보낸다
+            async for namespace, mode, data in graph.astream(
+                    {"messages": [HumanMessage(req.message)]}, config,
+                    stream_mode=["updates", "messages"], subgraphs=True):
+                if mode == "updates":
+                    if namespace or not isinstance(data, dict):
+                        continue
+                    update = data.get("supervisor") or {}
+                    msgs = update.get("messages", []) if isinstance(update, dict) else []
+                    # handoff 때는 이전 대화 전체 + transfer 메시지가 함께 오므로 마지막 메시지만 본다
+                    last = msgs[-1] if msgs else None
+                    if (isinstance(last, ToolMessage) and (last.name or "").startswith("transfer_to_")
+                            and last.tool_call_id not in announced):
+                        announced.add(last.tool_call_id)   # 같은 handoff가 두 번 전달되는 경우가 있어 한 번만 보낸다
+                        yield sse({"type": "agent", "name": last.name.removeprefix("transfer_to_")})
+                    continue
+                chunk, _meta = data
+                where = namespace[0].split(":")[0] if namespace else ""
+                if (isinstance(chunk, AIMessageChunk) and where == "supervisor"
+                        and isinstance(chunk.content, str) and chunk.content):
+                    yield sse({"type": "token", "content": chunk.content})
+            yield sse({"type": "done"})
+        except Exception as e:  # noqa: BLE001
+            yield sse({"type": "error", "detail": str(e)})
+
+    return StreamingResponse(events(), media_type="text/event-stream")

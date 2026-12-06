@@ -6,13 +6,16 @@
 - Store는 InjectedStore로 주입받는다. 강의의 get_store 방식은 비동기 Tool 안에서
   Python 3.11 이상에서만 동작하기 때문이다. (개발 환경: Python 3.10)
 """
+import json
 from typing import Annotated
 
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import tool
+from langchain_core.runnables.config import var_child_runnable_config
+from langchain_core.tools import StructuredTool, tool
 from langchain_openai import ChatOpenAI
 from langgraph.prebuilt import InjectedStore, create_react_agent
 from langgraph.store.base import BaseStore
+from langgraph.types import interrupt
 
 MODEL_NAME = "gpt-6-luna"
 PROFILE_NAMESPACE = "profile"     # Store 위치: ("profile", user_id) / key: "conditions"
@@ -127,17 +130,83 @@ RECOMMEND_PROMPT = """당신은 은행 여신 상담의 '맞춤 상품 추천' �
 - 질문이 특정 상품의 한도만 묻더라도, 판정 결과의 한도 숫자를 정확히 전달하세요. 다음 단계에서 계산에 쓰입니다."""
 
 
-def build_agents(tools: list) -> dict:
-    """MCP Tool 목록을 받아 Agent별로 필요한 Tool만 나눠 준다."""
+# ================================================================ [고급] Human-in-the-loop
+HITL_LIMIT = 100_000_000   # 예상 한도가 이 금액(1억원) 이상이면 상담원 승인을 받는다
+
+
+def with_approval(check_tool):
+    """MCP의 check_eligibility Tool을 감싸서, 판정 결과에 1억원 이상 한도가 있으면
+    interrupt로 그래프를 멈추고 상담원 승인을 받은 뒤에 결과를 돌려준다.
+
+    - 이름·설명·인자는 원래 Tool과 같게 유지한다. (Agent 입장에서는 같은 Tool)
+    - 판정 자체는 그대로 MCP 서버가 한다. 이 래퍼는 '안내 전에 승인'만 추가한다.
+    - 재개: graph.ainvoke(Command(resume={"approved": True | False, "reviewer": "...", "comment": "..."}), config)
+    """
+    async def _checked(config: RunnableConfig, **kwargs):
+        # Python 3.10의 async Tool 안에서는 interrupt()가 그래프 config를 찾지 못한다.
+        # (get_store()가 안 됐던 것과 같은 이유) 그래서 주입받은 config를 직접 컨텍스트에 넣어 준다.
+        var_child_runnable_config.set(config)
+        raw = await check_tool.ainvoke(kwargs)
+        text = raw if isinstance(raw, str) else str(raw)
+        try:
+            result = json.loads(text)
+        except json.JSONDecodeError:
+            return text
+        high = [r for r in result.get("results", []) if r.get("max_limit", 0) >= HITL_LIMIT]
+        if not high:
+            return text
+
+        decision = interrupt({
+            "type": "approval_required",
+            "reason": f"예상 한도 {HITL_LIMIT:,}원 이상 상품이 있어 상담원 승인이 필요합니다.",
+            "customer": result.get("customer", {}).get("customer_id") or "대화로 확인한 고객",
+            "high_limit_products": [{"product": r["product"], "max_limit": r["max_limit"]} for r in high],
+        })
+        if isinstance(decision, dict) and decision.get("approved"):
+            result["approval"] = {"status": "approved", "reviewer": decision.get("reviewer", "상담원"),
+                                  "comment": decision.get("comment", "")}
+        else:
+            comment = decision.get("comment", "") if isinstance(decision, dict) else str(decision)
+            result["approval"] = {"status": "rejected", "comment": comment}
+            for r in result["results"]:
+                if r.get("max_limit", 0) >= HITL_LIMIT:
+                    r["max_limit_hidden"] = True
+            result["summary"] = [line for line in result.get("summary", [])
+                                 if not any(r["product"] in line for r in high)]
+            result["summary"].append("1억원 이상 한도 상품은 상담원 승인이 거절되어 안내를 보류합니다. "
+                                     "해당 상품은 영업점 상담원이 별도로 안내합니다.")
+        return json.dumps(result, ensure_ascii=False)
+
+    return StructuredTool.from_function(
+        coroutine=_checked,
+        name=check_tool.name,
+        description=check_tool.description,
+        args_schema=check_tool.args_schema,
+    )
+
+
+APPROVAL_RULE = """
+
+[상담원 승인]
+- check_eligibility 결과에 approval이 있으면, 승인된 경우 결과를 그대로 안내하고 "상담원 승인을 거쳐 안내드립니다"라고 덧붙이세요.
+- 승인이 거절된 경우(status가 rejected) max_limit_hidden이 true인 상품의 한도 금액은 말하지 말고,
+  "해당 상품은 영업점 상담원이 별도로 안내드립니다"라고 안내하세요."""
+
+
+def build_agents(tools: list, hitl: bool = False) -> dict:
+    """MCP Tool 목록을 받아 Agent별로 필요한 Tool만 나눠 준다.
+
+    hitl=True면 recommend_agent의 check_eligibility에 상담원 승인 단계(interrupt)를 붙인다. (고급 기능)
+    """
     by_name = {t.name: t for t in tools}
     llm = get_llm()
+    check_tool = with_approval(by_name["check_eligibility"]) if hitl else by_name["check_eligibility"]
     rag_agent = create_react_agent(
         llm, [by_name["search_product_docs"]], name="rag_agent", prompt=RAG_PROMPT)
     calc_agent = create_react_agent(
         llm, [by_name["calc_loan"]], name="calc_agent", prompt=CALC_PROMPT)
     recommend_agent = create_react_agent(
         llm,
-        [by_name["get_customer_profile"], by_name["check_eligibility"],
-         save_customer_profile, load_customer_profile],
-        name="recommend_agent", prompt=RECOMMEND_PROMPT)
+        [by_name["get_customer_profile"], check_tool, save_customer_profile, load_customer_profile],
+        name="recommend_agent", prompt=RECOMMEND_PROMPT + (APPROVAL_RULE if hitl else ""))
     return {"rag_agent": rag_agent, "calc_agent": calc_agent, "recommend_agent": recommend_agent}

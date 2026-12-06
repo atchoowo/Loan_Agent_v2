@@ -49,9 +49,12 @@ SUPERVISOR_PROMPT = """당신은 은행 여신 상담 팀의 Supervisor입니다
 - 직접 계산하거나 자격을 판단하지 마세요."""
 
 
-def build_graph(tools: list, checkpointer=None, store=None):
-    """MCP Tool 목록을 받아 Supervisor 통합 그래프를 compile한다."""
-    agents = build_agents(tools)
+def build_graph(tools: list, checkpointer=None, store=None, hitl: bool = False):
+    """MCP Tool 목록을 받아 Supervisor 통합 그래프를 compile한다.
+
+    hitl=True: 예상 한도 1억원 이상 상품이 있으면 상담원 승인을 받은 뒤 안내 (고급 기능, 기본값 False)
+    """
+    agents = build_agents(tools, hitl=hitl)
     workflow = create_supervisor(
         list(agents.values()),
         model=get_llm(),

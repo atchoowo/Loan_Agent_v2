@@ -31,3 +31,8 @@ def test_eligibility_not_found():
 def test_chat_missing_message():
     r = client.post("/chat", json={"user_id": "u-api"})
     assert r.status_code == 422
+
+
+def test_chat_stream_missing_message():
+    r = client.post("/chat/stream", json={"user_id": "u-api", "thread_id": "x"})
+    assert r.status_code == 422

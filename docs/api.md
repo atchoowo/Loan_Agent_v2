@@ -21,6 +21,7 @@ uvicorn api.main:app --port 8000
 | GET | `/health` | 서버 상태 확인 | X |
 | POST | `/chat` | 상담 질문 → 통합 Agent 답변 | O |
 | GET | `/customers/{customer_id}/eligibility` | 고객번호로 상품 3종 자격 · 예상 한도 판정 | X |
+| POST | `/chat/stream` | `/chat`과 같은 질문을 스트리밍(Server-Sent Events)으로 응답 | O |
 
 ---
 
@@ -145,3 +146,59 @@ print(r.json()["agents"])   # ['recommend_agent', 'calc_agent']
 ```
 
 같은 호출을 묶어 둔 확인 스크립트: `python scripts/check_api.py` (서버를 먼저 켜 둔 상태에서 실행)
+
+---
+
+## POST /chat/stream
+
+`/chat`과 같은 그래프를 실행하지만, 답변이 완성될 때까지 기다리지 않고 진행 상황과 답변 토큰을 생성되는 즉시 보냅니다. 응답 형식은 `text/event-stream`이고, 한 줄에 하나씩 `data: {JSON}` 이벤트가 옵니다.
+
+**Request body**: `/chat`과 같습니다. (`user_id`, `thread_id`, `message` 모두 필수)
+
+**이벤트 종류**
+
+| type | 필드 | 설명 |
+|---|---|---|
+| `agent` | `name` | Supervisor가 해당 Agent에게 일을 넘긴 시점 |
+| `token` | `content` | Supervisor 최종 답변의 일부 (생성되는 대로 전송) |
+| `done` | | 답변 완료 |
+| `error` | `detail` | 처리 중 오류 |
+
+**응답 예시**
+```
+data: {"type": "agent", "name": "recommend_agent"}
+
+data: {"type": "agent", "name": "calc_agent"}
+
+data: {"type": "token", "content": "C003 고객"}
+
+data: {"type": "token", "content": "의 신용대출 최대 한도"}
+
+...
+
+data: {"type": "done"}
+```
+
+**호출 예시 (requests)**
+```python
+import json, requests
+
+with requests.post("http://localhost:8000/chat/stream",
+                   json={"user_id": "u-stream", "thread_id": "st1",
+                         "message": "C003 고객이 신용대출을 최대 한도로 연 4.2%에 5년 빌리면 월 얼마야?"},
+                   stream=True) as r:
+    for line in r.iter_lines(decode_unicode=True):
+        if line.startswith("data: "):
+            ev = json.loads(line[6:])
+            if ev["type"] == "token":
+                print(ev["content"], end="", flush=True)
+```
+
+curl로 확인할 때는 `-N` 옵션을 붙여야 버퍼링 없이 바로 출력됩니다.
+
+```bash
+curl -N -X POST http://localhost:8000/chat/stream -H "Content-Type: application/json" \
+  -d '{"user_id": "u-stream", "thread_id": "st1", "message": "2천만원을 연 6%로 24개월 빌리면 월 얼마야?"}'
+```
+
+**오류**: 필수 값이 없으면 `/chat`과 같이 422를 돌려줍니다. 스트리밍이 시작된 뒤에 생긴 오류는 `error` 이벤트로 전달합니다.
